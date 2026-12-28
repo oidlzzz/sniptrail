@@ -1,9 +1,10 @@
 // A small host for trusted examples. A fresh directory prevents one example
 // from inheriting a previous example's source files. It is not a sandbox.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, toNamespacedPath } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { diagnostic_json, block_mismatch_json } from './_build/js/release/build/sniptrail.js';
 
 const quoted = value => value === undefined ? '<end>' : JSON.stringify(value);
@@ -28,15 +29,23 @@ function invoke(command, args, cwd, deadline) {
 }
 
 function failureMessage(proc, dir) {
-  const log = (proc.stderr || proc.stdout).replaceAll(dir, '<example>').trim();
+  let log = (proc.stderr || proc.stdout).trim();
+  // Stack frames can contain a file URL, a Windows namespaced path, or
+  // the ordinary absolute path. Replace longer forms before their suffixes.
+  for (const prefix of new Set([pathToFileURL(dir).href, toNamespacedPath(dir), dir, dir.replaceAll('\\', '/')])) {
+    log = log.replaceAll(prefix, '<example>');
+  }
   return log.slice(0, 360) || 'Process exited ' + (proc.signal || proc.status);
 }
 
 export function runExample(example, target = 'wasm-gc') {
   if (!['wasm-gc', 'js'].includes(target)) throw new Error('Unsupported target');
-  const dir = mkdtempSync(join(tmpdir(), 'sniptrail-'));
+  const temp = mkdtempSync(join(tmpdir(), 'sniptrail-'));
   const at = { line: example.line, column: 1, target };
   try {
+    // Windows TEMP may use a short alias or different casing. Use the same
+    // canonical directory as moonrun and Node for execution and redaction.
+    const dir = realpathSync.native(temp);
     writeFileSync(join(dir, 'example.mbt'), example.code + '\n');
     // Keep compiler diagnostics separate from arbitrary program output, even
     // when a program prints JSON before failing. Both steps share one budget.
@@ -76,6 +85,6 @@ export function runExample(example, target = 'wasm-gc') {
     }
     return { ...at, kind: 'pass', output: proc.stdout };
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
   }
 }

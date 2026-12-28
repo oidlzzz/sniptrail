@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -44,4 +44,23 @@ test('a BOM and CRLF preserve the difference between zero and one stdout row', t
     [['stdout', 5], ['stdout', 10], ['pass', 13], ['pass', 18]]);
   assert.equal(report.results[0].message, 'expected <end>, got ""');
   assert.equal(report.results[1].message, 'expected "", got <end>');
+});
+
+test('runtime reports hide temp paths even when Windows changes the path spelling', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'Mixed Case Path '));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'crash.md');
+  writeFileSync(file, '~~~mbt run\nfn main { abort("oops") }\n~~~');
+  const temp = process.platform === 'win32' ? join(dirname(dir), basename(dir).toUpperCase()) : dir;
+  const env = { ...process.env, TMP: temp, TEMP: temp, TMPDIR: temp };
+  for (const args of [[], ['--js']]) {
+    const run = spawnSync(process.execPath, ['sniptrail.mjs', '--run', '--json', ...args, file],
+      { encoding: 'utf8', env });
+    assert.equal(run.status, 1, run.stderr);
+    const [result] = JSON.parse(run.stdout).results;
+    assert.equal(result.kind, 'execution');
+    // The report intentionally names the input file. Check the stack only.
+    assert.match(result.message, /<example>/);
+    assert.doesNotMatch(result.message, /Mixed Case Path|sniptrail-[\w-]+[/\\]/i);
+  }
 });
