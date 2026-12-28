@@ -26,3 +26,18 @@ test "distinguish missing from extra lines" {
   assert_eq(b.expected, None)
   assert_eq(b.actual, Some("y"))
 }
+
+///|
+test "silence and one blank output line are different" {
+  assert_true(@sniptrail.compare_stdout("", "") is None)
+  guard @sniptrail.compare_stdout("", "\r\n") is Some(extra) else {
+    fail("a blank line counted as silence")
+  }
+  assert_eq(extra.expected, None)
+  assert_eq(extra.actual, Some(""))
+  guard @sniptrail.compare_stdout("ok", "") is Some(missing) else {
+    fail("missed missing output")
+  }
+  assert_eq(missing.actual, None)
+  assert_true(@sniptrail.compare_stdout("a\n", "a\n\n") is None)
+}

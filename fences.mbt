@@ -33,7 +33,16 @@ fn delimiter(line : String) -> (String, String)? {
 ///|
 /// Preserve empty lines and the indentation of the user's code.
 pub fn scan(text : String) -> Array[Fence] raise {
-  let lines = text.replace_all(old="\r\n", new="\n").split("\n").to_array()
+  // A UTF-8 signature belongs to the file, never to an interior code row.
+  let source = match text.strip_prefix("\u{FEFF}") {
+    Some(rest) => rest.to_owned()
+    None => text
+  }
+  let lines = source
+    .replace_all(old="\r\n", new="\n")
+    .replace_all(old="\r", new="\n")
+    .split("\n")
+    .to_array()
   let result : Array[Fence] = []
   let mut i = 0
   while i < lines.length() {

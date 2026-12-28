@@ -20,13 +20,20 @@ pub fn normalize_output(s : String) -> String {
 }
 
 ///|
-pub fn compare_stdout(expected : String, actual : String) -> Difference? {
+/// A fence with zero rows and a fence with one blank row both have body "".
+/// Use the delimiter positions to disambiguate them when the body is empty.
+pub fn compare_stdout(
+  expected : String,
+  actual : String,
+  blank_row~ : Bool = false,
+) -> Difference? {
   let output = normalize_output(actual)
-  if expected == output {
+  let silence = expected.is_empty() && !blank_row
+  if expected == output && silence == actual.is_empty() {
     return None
   }
-  let want = expected.split("\n").to_array()
-  let got = output.split("\n").to_array()
+  let want = if silence { [] } else { expected.split("\n").to_array() }
+  let got = if actual.is_empty() { [] } else { output.split("\n").to_array() }
   let mut i = 0
   while i < want.length() && i < got.length() {
     if want[i] != got[i] {

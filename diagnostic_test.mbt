@@ -19,3 +19,15 @@ test "missing, zero or broken line numbers do not invent a position" {
     assert_true(@sniptrail.diagnostic(input, 1) is None)
   }
 }
+
+///|
+test "a package error without a source range points to the example" {
+  let log =
+    #|{"$message_type":"diagnostic","level":"error","error_code":4067,"path":"","loc":"0:0-0:0","message":"missing main"}
+  guard @sniptrail.diagnostic(log, 23) is Some(d) else {
+    fail("missed package error")
+  }
+  assert_eq(d.line, 23)
+  assert_eq(d.column, 1)
+  assert_eq(d.message, "missing main")
+}

@@ -26,3 +26,17 @@ test "mismatched delimiter is an input error at the opening line" {
   guard outcome is Err(e) else { fail("mismatched fence was accepted") }
   assert_true(e.to_string().contains("line 2"))
 }
+
+///|
+test "ignore a file BOM only at the start and preserve line numbers" {
+  for sep in ["\r\n", "\r", "\n"] {
+    let text = [
+      "\u{FEFF}~~~mbt run", "fn main {}", "~~~", "~~~stdout", "\u{FEFF}x", "~~~",
+    ].join(sep)
+    let items = @sniptrail.examples(text)
+    assert_eq(items.length(), 1)
+    assert_eq(items[0].line, 2)
+    assert_eq(items[0].stdout_line, Some(5))
+    assert_eq(items[0].stdout, Some("\u{FEFF}x"))
+  }
+}

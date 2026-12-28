@@ -32,7 +32,17 @@ pub fn diagnostic_json(stderr : String, start : Int32) -> String {
 ///|
 #export_name("mismatch_json")
 pub fn mismatch_json(expected : String, actual : String) -> String {
-  match compare_stdout(expected, actual) {
+  block_mismatch_json(expected, actual, false)
+}
+
+///|
+#export_name("block_mismatch_json")
+pub fn block_mismatch_json(
+  expected : String,
+  actual : String,
+  blank_row : Bool,
+) -> String {
+  match compare_stdout(expected, actual, blank_row~) {
     Some(d) => @json.to_json(d).stringify()
     None => "null"
   }

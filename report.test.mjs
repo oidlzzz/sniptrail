@@ -25,3 +25,23 @@ test('JSON reports all errors, omits source and never copies successful stdout',
   assert.deepEqual(report.results.map(r => [r.kind, r.line]), [['pass', 2], ['stdout', 8], ['input', 2]]);
   assert.doesNotMatch(run.stdout, /private output|fn main/);
 });
+
+test('a BOM and CRLF preserve the difference between zero and one stdout row', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'sniptrail-lines-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'blank.md');
+  writeFileSync(file, '\uFEFF' + [
+    '~~~mbt run', 'fn main { println("") }', '~~~', '~~~stdout', '~~~',
+    '~~~mbt run', 'fn main {}', '~~~', '~~~stdout', '', '~~~',
+    '~~~mbt run', 'fn main {}', '~~~', '~~~stdout', '~~~',
+    '~~~mbt run', 'fn main { println("") }', '~~~', '~~~stdout', '', '~~~',
+  ].join('\r\n'));
+  const r = spawnSync(process.execPath, ['sniptrail.mjs', '--run', '--json', file], { encoding: 'utf8' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const report = JSON.parse(r.stdout);
+  assert.deepEqual([report.count, report.failures, report.invalid], [4, 2, false]);
+  assert.deepEqual(report.results.map(x => [x.kind, x.line]),
+    [['stdout', 5], ['stdout', 10], ['pass', 13], ['pass', 18]]);
+  assert.equal(report.results[0].message, 'expected <end>, got ""');
+  assert.equal(report.results[1].message, 'expected "", got <end>');
+});

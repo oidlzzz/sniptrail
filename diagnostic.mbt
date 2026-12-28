@@ -43,6 +43,11 @@ pub fn diagnostic(stderr : String, start : Int32) -> Diagnostic? {
       } else {
       continue
     }
+    // moon gives package-level errors (e.g. a missing main) a zero range.
+    if loc == "0:0-0:0" &&
+      obj is { "$message_type": String("diagnostic"), "path": String(""), .. } {
+      return Some({ line: start, column: 1, message, })
+    }
     guard loc.split_once("-") is Some((position, _)) else { continue }
     guard position.split_once(":") is Some((line, col)) else { continue }
     guard coordinate(line) is Some(offset) else { continue }

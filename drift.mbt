@@ -2,7 +2,8 @@
 /// A cross-target mismatch belongs to the code block even without an
 /// expected stdout block. Keep the first divergent output row in the message.
 pub fn backend_difference(wasm : String, js : String) -> String? {
-  guard compare_stdout(normalize_output(wasm), js) is Some(delta) else {
+  guard compare_stdout(normalize_output(wasm), js, blank_row=!wasm.is_empty())
+    is Some(delta) else {
     return None
   }
   let left = match delta.expected {

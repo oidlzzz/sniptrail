@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -36,4 +36,30 @@ test('select a program by its expected output row', () => {
   for (const pos of ['--at=0', '--at=2', '--at=x', '--at=99999999999']) {
     assert.equal(cli(pos, 'demo.md').status, 2);
   }
+});
+
+test('invalid arguments keep the JSON contract', () => {
+  for (const args of [[], ['--at=0', 'demo.md'], ['--list', '--run', 'demo.md'], ['--unknown']]) {
+    const r = cli('--json', ...args);
+    assert.equal(r.status, 2);
+    const { count, failures, invalid, results } = JSON.parse(r.stdout);
+    assert.deepEqual([count, failures, invalid, results[0].kind], [0, 0, true, 'input']);
+    assert.match(results[0].message, /sniptrail\.mjs/);
+  }
+});
+
+test('fresh checkout supports --help and explains how to build', t => {
+  const root = mkdtempSync(join(tmpdir(), 'sniptrail-fresh-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'sniptrail.mjs');
+  copyFileSync('sniptrail.mjs', path);
+  const run = (...args) => spawnSync(process.execPath, [path, ...args], { encoding: 'utf8' });
+  const help = run('--help');
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--run/);
+  const missing = run('--json', 'demo.md');
+  assert.equal(missing.status, 2);
+  const report = JSON.parse(missing.stdout);
+  assert.equal(report.results[0].kind, 'tool');
+  assert.match(report.results[0].message, /moon build --target js --release/);
 });

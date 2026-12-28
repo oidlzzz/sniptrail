@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { plan_json, at_json } from './_build/js/release/build/sniptrail.js';
-import { runExample } from './runner.mjs';
-import { compareExample } from './compare.mjs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const files = args.filter(a => !a.startsWith('-'));
@@ -10,6 +7,17 @@ const positions = args.filter(a => a.startsWith('--at='));
 const at = Number(positions[0]?.slice(5));
 const flags = new Set(args.filter(a => a.startsWith('-') && !a.startsWith('--at=')));
 const usage = 'node sniptrail.mjs [--list | --run] [--js | --compare] [--json] [--at=LINE] FILE.md ...';
+const json = flags.has('--json');
+const core = new URL('./_build/js/release/build/sniptrail.js', import.meta.url);
+
+function startupError(kind, message) {
+  if (json) {
+    console.log(JSON.stringify({ count: 0, failures: 0, invalid: true, results: [{ kind, message }] }));
+  } else {
+    console.error(message);
+  }
+  process.exitCode = 2;
+}
 
 if (flags.has('--help')) {
   console.log(usage + '\nDefault: list only. Use --run only with trusted Markdown.');
@@ -17,13 +25,16 @@ if (flags.has('--help')) {
            !/^--at=[1-9][0-9]{0,7}$/.test(positions[0]))) || !files.length || (flags.has('--run') && flags.has('--list')) ||
            (flags.has('--compare') && flags.has('--js')) ||
            [...flags].some(s => !['--list', '--run', '--js', '--compare', '--json'].includes(s))) {
-  console.error(usage);
-  process.exitCode = 2;
+  startupError('input', usage);
+} else if (!existsSync(core)) {
+  startupError('tool', 'Build sniptrail first in the project directory: moon build --target js --release');
 } else {
+  const { plan_json, at_json } = await import(core);
+  const { runExample } = await import('./runner.mjs');
+  const { compareExample } = await import('./compare.mjs');
   let count = 0;
   let failures = 0;
   let invalid = false;
-  const json = flags.has('--json');
   const results = [];
   function record(file, result) {
     const { kind, line, column, target, message } = result;

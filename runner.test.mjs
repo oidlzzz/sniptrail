@@ -26,3 +26,20 @@ test('the JS backend runs a standalone example', () => {
   assert.equal(r.kind, 'pass', JSON.stringify(r));
   assert.equal(r.output.trim(), '42');
 });
+
+test('a missing main is a compile error on the example, not a runtime crash', () => {
+  const r = runExample({ line: 21, code: 'let x = 42' });
+  assert.deepEqual([r.kind, r.line, r.column], ['compile', 21, 1]);
+  assert.match(r.message, /fn main/);
+  assert.doesNotMatch(r.message, /message_type/);
+});
+
+test('a failing program can print diagnostic-shaped data without changing the error', () => {
+  const row = JSON.stringify({ $message_type: 'diagnostic', level: 'error', message: 'log', loc: '9:1-9:2' });
+  const code = 'fn main { println(' + JSON.stringify(row) + '); abort("stopped") }';
+  for (const target of ['wasm-gc', 'js']) {
+    const r = runExample({ line: 8, code }, target);
+    assert.deepEqual([r.kind, r.line], ['execution', 8], JSON.stringify(r));
+    assert.doesNotMatch(r.message, /sniptrail-[\w-]+[/\\]/);
+  }
+});
