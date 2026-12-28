@@ -7,19 +7,32 @@ import { compareExample } from './compare.mjs';
 const args = process.argv.slice(2);
 const files = args.filter(a => !a.startsWith('-'));
 const flags = new Set(args.filter(a => a.startsWith('-')));
-const usage = 'node sniptrail.mjs [--list | --run] [--js | --compare] FILE.md ...';
+const usage = 'node sniptrail.mjs [--list | --run] [--js | --compare] [--json] FILE.md ...';
 
 if (flags.has('--help')) {
   console.log(usage + '\nDefault: list only. Use --run only with trusted Markdown.');
 } else if (!files.length || (flags.has('--run') && flags.has('--list')) ||
            (flags.has('--compare') && flags.has('--js')) ||
-           [...flags].some(s => !['--list', '--run', '--js', '--compare'].includes(s))) {
+           [...flags].some(s => !['--list', '--run', '--js', '--compare', '--json'].includes(s))) {
   console.error(usage);
   process.exitCode = 2;
 } else {
   let count = 0;
   let failures = 0;
   let invalid = false;
+  const json = flags.has('--json');
+  const results = [];
+  function record(file, result) {
+    const { kind, line, column, target, message } = result;
+    if (json) {
+      results.push({ file, line, column, kind, target, message });
+      return;
+    }
+    const location = [file, line, column].filter(v => v != null).join(':');
+    const text = [location, kind, target, message].filter(Boolean).join(' ');
+    if (kind === 'input') console.error(text);
+    else console.log(text);
+  }
   const compare = flags.has('--compare');
   const target = compare ? 'wasm-gc+js' : flags.has('--js') ? 'js' : 'wasm-gc';
   for (const file of files) {
@@ -30,19 +43,22 @@ if (flags.has('--help')) {
       for (const example of plan.examples) {
         count++;
         if (!flags.has('--run')) {
-          console.log(file + ':' + example.line + ' list ' + target);
+          record(file, { kind: 'list', line: example.line, target });
           continue;
         }
         const result = compare ? compareExample(example) : runExample(example, target);
-        const location = file + ':' + result.line + ':' + result.column;
+
         if (result.kind !== 'pass') failures++;
-        console.log([location, result.kind, result.target, result.message].filter(Boolean).join(' '));
+        record(file, result);
       }
     } catch (error) {
       invalid = true;
-      console.error(file + ': ' + error.message);
+      const position = /^line (\d+): /.exec(error.message);
+      record(file, { kind: 'input', line: position ? Number(position[1]) : undefined,
+        message: position ? error.message.slice(position[0].length) : error.message });
     }
   }
-  console.log(count + ' examples, ' + failures + ' failed' + (flags.has('--run') ? '' : ' (list only)'));
+  if (json) console.log(JSON.stringify({ count, failures, invalid, results }));
+  else console.log(count + ' examples, ' + failures + ' failed' + (flags.has('--run') ? '' : ' (list only)'));
   process.exitCode = invalid ? 2 : failures ? 1 : 0;
 }
