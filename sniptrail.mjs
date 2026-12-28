@@ -2,23 +2,26 @@
 import { readFileSync } from 'node:fs';
 import { plan_json } from './_build/js/release/build/sniptrail.js';
 import { runExample } from './runner.mjs';
+import { compareExample } from './compare.mjs';
 
 const args = process.argv.slice(2);
 const files = args.filter(a => !a.startsWith('-'));
 const flags = new Set(args.filter(a => a.startsWith('-')));
-const usage = 'node sniptrail.mjs [--list | --run] [--js] FILE.md ...';
+const usage = 'node sniptrail.mjs [--list | --run] [--js | --compare] FILE.md ...';
 
 if (flags.has('--help')) {
   console.log(usage + '\nDefault: list only. Use --run only with trusted Markdown.');
 } else if (!files.length || (flags.has('--run') && flags.has('--list')) ||
-           [...flags].some(s => !['--list', '--run', '--js'].includes(s))) {
+           (flags.has('--compare') && flags.has('--js')) ||
+           [...flags].some(s => !['--list', '--run', '--js', '--compare'].includes(s))) {
   console.error(usage);
   process.exitCode = 2;
 } else {
   let count = 0;
   let failures = 0;
   let invalid = false;
-  const target = flags.has('--js') ? 'js' : 'wasm-gc';
+  const compare = flags.has('--compare');
+  const target = compare ? 'wasm-gc+js' : flags.has('--js') ? 'js' : 'wasm-gc';
   for (const file of files) {
     try {
       const plan = JSON.parse(plan_json(readFileSync(file, 'utf8')));
@@ -30,10 +33,10 @@ if (flags.has('--help')) {
           console.log(file + ':' + example.line + ' list ' + target);
           continue;
         }
-        const result = runExample(example, target);
+        const result = compare ? compareExample(example) : runExample(example, target);
         const location = file + ':' + result.line + ':' + result.column;
         if (result.kind !== 'pass') failures++;
-        console.log([location, result.kind, target, result.message].filter(Boolean).join(' '));
+        console.log([location, result.kind, result.target, result.message].filter(Boolean).join(' '));
       }
     } catch (error) {
       invalid = true;
