@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { plan_json } from './_build/js/release/build/sniptrail.js';
+import { plan_json, at_json } from './_build/js/release/build/sniptrail.js';
 import { runExample } from './runner.mjs';
 import { compareExample } from './compare.mjs';
 
 const args = process.argv.slice(2);
 const files = args.filter(a => !a.startsWith('-'));
-const flags = new Set(args.filter(a => a.startsWith('-')));
-const usage = 'node sniptrail.mjs [--list | --run] [--js | --compare] [--json] FILE.md ...';
+const positions = args.filter(a => a.startsWith('--at='));
+const at = Number(positions[0]?.slice(5));
+const flags = new Set(args.filter(a => a.startsWith('-') && !a.startsWith('--at=')));
+const usage = 'node sniptrail.mjs [--list | --run] [--js | --compare] [--json] [--at=LINE] FILE.md ...';
 
 if (flags.has('--help')) {
   console.log(usage + '\nDefault: list only. Use --run only with trusted Markdown.');
-} else if (!files.length || (flags.has('--run') && flags.has('--list')) ||
+} else if ((positions.length && (positions.length !== 1 || files.length !== 1 ||
+           !/^--at=[1-9][0-9]{0,7}$/.test(positions[0]))) || !files.length || (flags.has('--run') && flags.has('--list')) ||
            (flags.has('--compare') && flags.has('--js')) ||
            [...flags].some(s => !['--list', '--run', '--js', '--compare', '--json'].includes(s))) {
   console.error(usage);
@@ -37,9 +40,11 @@ if (flags.has('--help')) {
   const target = compare ? 'wasm-gc+js' : flags.has('--js') ? 'js' : 'wasm-gc';
   for (const file of files) {
     try {
-      const plan = JSON.parse(plan_json(readFileSync(file, 'utf8')));
+      const source = readFileSync(file, 'utf8');
+      const plan = JSON.parse(at ? at_json(source, at) : plan_json(source));
       if (plan.error) throw new Error(plan.error);
-      if (!plan.examples.length) throw new Error('no runnable MoonBit examples');
+      if (!plan.examples.length) throw new Error(
+        at ? 'line ' + at + ': no example here' : 'no runnable MoonBit examples');
       for (const example of plan.examples) {
         count++;
         if (!flags.has('--run')) {

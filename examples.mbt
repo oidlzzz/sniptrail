@@ -4,6 +4,7 @@
 #derive(ToJson)
 pub(all) struct Example {
   line : Int32
+  end_line : Int32
   code : String
   stdout : String?
   stdout_line : Int32?
@@ -26,6 +27,11 @@ pub fn examples(text : String) -> Array[Example] raise {
       blocks[next].open_line == block.close_line + 1
     result.push({
       line: block.open_line + 1,
+      end_line: if paired {
+        blocks[next].close_line
+      } else {
+        block.close_line
+      },
       code: block.body,
       stdout: if paired {
         Some(blocks[next].body)

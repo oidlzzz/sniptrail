@@ -28,3 +28,12 @@ test('bad input never yields a false green status', () => {
     assert.equal(cli(...argv).status, 2);
   }
 });
+
+test('select a program by its expected output row', () => {
+  const report = cli('--at=12', '--json', 'demo.md');
+  assert.equal(report.status, 0);
+  assert.deepEqual(JSON.parse(report.stdout).results.map(r => r.line), [6]);
+  for (const pos of ['--at=0', '--at=2', '--at=x', '--at=99999999999']) {
+    assert.equal(cli(pos, 'demo.md').status, 2);
+  }
+});
